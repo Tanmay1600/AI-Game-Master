@@ -15,6 +15,7 @@ Full-stack AI Game Master application:
 - `src/game_master/service.py` & `main.py`: Turn orchestration, FastAPI routes (`/api/health`, `/api/world`, `/api/new`, `/api/turn`, `/api/sessions*`), error contracts (`400`, `404`, `503`), and static `frontend/dist` serving.
 - `frontend/`: React + Vite + Tailwind UI (`src/App.jsx`) with persistent state panel, wall-clock thinking timer, session chat history restoration, error/retry UI, win/loss banner, and Debug trace panel.
 - `eval/`: `run_eval.py`, `sample_sessions.jsonl`, `walkthrough.txt` -> `eval_results.json`.
+- `demo/`: `AI-Game-Master-Demo.mp4` (recorded walkthrough).
 
 ## Verified Status
 - `.venv\Scripts\python -m pytest -q`: **34 passed**

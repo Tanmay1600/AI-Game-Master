@@ -2,6 +2,20 @@
 
 A deterministic text-adventure game engine paired with a local OpenAI-compatible LLM parser and narrator, plus a React + Vite + Tailwind web UI. The LLM interprets natural-language commands and narrates outcomes, while Python code strictly enforces every game rule.
 
+- **GitHub Repository:** https://github.com/Tanmay1600/AI-Game-Master
+- **Demo Video:** [`demo/AI-Game-Master-Demo.mp4`](demo/AI-Game-Master-Demo.mp4)
+
+## Deliverables & Documentation Index
+
+| File | Description |
+|---|---|
+| [`BRIEF.md`](BRIEF.md) | Product brief (target users, fun/fairness, scope, next steps) |
+| [`DECISIONS.md`](DECISIONS.md) | 9 key architectural decisions, alternatives, and trade-offs |
+| [`AI_LOG.md`](AI_LOG.md) | AI tools used, representative prompts, mistakes caught, and time spent |
+| [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) | Architecture map, verified test/eval status, and commands |
+| [`eval_results.json`](eval_results.json) | Measured evaluation results from `eval/run_eval.py` |
+| [`demo/AI-Game-Master-Demo.mp4`](demo/AI-Game-Master-Demo.mp4) | Screen-recorded walkthrough with voiceover |
+
 ## Setup & Run (5 Commands or Fewer)
 
 ### Windows (PowerShell)
@@ -109,4 +123,4 @@ React UI (frontend/) ──► FastAPI (main.py) ──► GameService (service.
 
 ## Demo & UI Overview
 - **UI Panels:** Play screen (scrolling story with newest messages at bottom, Enter-to-submit input, wall-clock thinking timer, clarification/rejected-action styling, error/retry banner, win/loss banner), Adventurer State panel (room, inventory capacity, health, coins, status), Save/Load/New Game controls with chat history restoration, and collapsible Debug trace panel.
-- **Demo Video (<= 3 min):** Unlisted YouTube/Google Drive link attached in submission.
+- **Demo Video (<= 3 min):** Included at [`demo/AI-Game-Master-Demo.mp4`](demo/AI-Game-Master-Demo.mp4).
