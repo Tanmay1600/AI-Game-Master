@@ -34,6 +34,7 @@ def api_client(tmp_path: Path) -> TestClient:
     settings = Settings(
         world_config_path=DEFAULT_WORLD_PATH,
         database_path=tmp_path / "api_test.db",
+        log_dir=tmp_path / "logs",
         mock_llm=True,
     )
     app = create_app(settings=settings)

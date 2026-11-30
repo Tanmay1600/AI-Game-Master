@@ -84,11 +84,16 @@ class TestApiEndpoints:
         assert resp.status_code == 404
         assert "error" in resp.json()
 
-    def test_turn_active_session_returns_503_in_stage_1(self, api_client: TestClient) -> None:
+    def test_turn_active_session_mock_mode_returns_200(self, api_client: TestClient) -> None:
         api_client.post("/api/new", json={"session_id": "g1"})
         resp = api_client.post("/api/turn", json={"session_id": "g1", "input": "look around"})
-        assert resp.status_code == 503
-        assert "error" in resp.json()
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["needs_clarification"] is False
+        assert len(body["actions"]) == 1
+        assert body["actions"][0]["type"] == "look"
+        assert body["actions"][0]["valid"] is True
+        assert body["state"]["room"] == "cellar"
 
     def test_turn_after_game_ended_returns_200_with_no_actions(
         self, api_client: TestClient

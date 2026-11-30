@@ -1,16 +1,18 @@
-"""FastAPI application entry point and API routes."""
+"""FastAPI application entry point, API routes, and static frontend serving."""
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from game_master.config import Settings, get_settings
+from game_master.llm_client import LLMClient, LLMError
 from game_master.models import (
     ErrorResponse,
-    GameStatus,
     HealthResponse,
     NewGameRequest,
     NewGameResponse,
@@ -19,34 +21,52 @@ from game_master.models import (
 )
 from game_master.service import GameService, SessionNotFoundError
 from game_master.storage import SessionStore
-from game_master.world_loader import load_world_config
+from game_master.turn_logger import TurnLogger
+from game_master.world_loader import WorldConfig, load_world_config
 
 logger = logging.getLogger("game_master")
+DEFAULT_STATIC_DIR = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    llm_client: LLMClient | None = None,
+    static_dir: Path | None = None,
+) -> FastAPI:
     """Create and configure the FastAPI application."""
     cfg = settings or get_settings()
+    frontend_dist = static_dir or DEFAULT_STATIC_DIR
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         world = load_world_config(cfg.world_config_path)
         store = SessionStore(cfg.database_path)
+        turn_logger = TurnLogger(cfg.log_dir)
+        client = llm_client if llm_client is not None else LLMClient(cfg)
+
         app.state.settings = cfg
         app.state.world = world
         app.state.store = store
-        app.state.service = GameService(world=world, store=store)
+        app.state.turn_logger = turn_logger
+        app.state.service = GameService(
+            world=world,
+            store=store,
+            llm_client=client,
+            mock_llm=cfg.mock_llm,
+            turn_logger=turn_logger,
+        )
         logger.info(
-            "Loaded world from %s (%d rooms, %d items)",
+            "Loaded world from %s (%d rooms, %d items, mock_llm=%s)",
             cfg.world_config_path,
             len(world.rooms),
             len(world.items),
+            cfg.mock_llm,
         )
         yield
 
     app = FastAPI(
         title="AI Game Master",
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
     )
 
@@ -81,34 +101,67 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def play_turn(payload: TurnRequest, request: Request) -> TurnResponse | JSONResponse:
         service: GameService = request.app.state.service
         try:
-            session = service.get_session(payload.session_id)
+            return service.process_turn(payload.session_id, payload.input)
         except SessionNotFoundError as exc:
             return JSONResponse(
                 status_code=status.HTTP_404_NOT_FOUND,
                 content=ErrorResponse(error=str(exc)).model_dump(),
             )
-
-        if session.player.status != GameStatus.PLAYING:
-            end_msg = (
-                "The adventure is already over. You won! Start a new game to play again."
-                if session.player.status == GameStatus.WON
-                else "The adventure is already over. You have fallen. "
-                "Start a new game to try again."
-            )
-            return TurnResponse(
-                narration=end_msg,
-                actions=[],
-                needs_clarification=False,
-                state=session.player,
+        except LLMError as exc:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content=ErrorResponse(error=str(exc)).model_dump(),
             )
 
+    @app.get("/api/sessions")
+    def list_sessions(request: Request) -> dict:
+        service: GameService = request.app.state.service
+        return {"sessions": service.list_sessions()}
+
+    @app.get("/api/sessions/{session_id}")
+    def get_session(session_id: str, request: Request) -> JSONResponse:
+        service: GameService = request.app.state.service
+        try:
+            session = service.get_session(session_id)
+        except SessionNotFoundError as exc:
+            return JSONResponse(
+                status_code=status.HTTP_404_NOT_FOUND,
+                content=ErrorResponse(error=str(exc)).model_dump(),
+            )
         return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content=ErrorResponse(
-                error="Natural-language turn processing is not enabled in Stage 1 "
-                "(planned for Stage 2)."
-            ).model_dump(),
+            status_code=status.HTTP_200_OK,
+            content={"session_id": session.session_id, "state": session.player.model_dump()},
         )
+
+    @app.get("/api/sessions/{session_id}/debug")
+    def get_session_debug(session_id: str, request: Request) -> dict:
+        service: GameService = request.app.state.service
+        return {"session_id": session_id, "turns": service.get_debug_logs(session_id)}
+
+    @app.get("/api/world")
+    def get_world_metadata(request: Request) -> dict:
+        world: WorldConfig = request.app.state.world
+        start_room = world.rooms[world.start.room]
+        return {
+            "max_inventory": world.rules.max_inventory,
+            "max_health": world.rules.max_health,
+            "start_room": world.start.room,
+            "start_intro": f"{start_room.name}: {start_room.description}",
+            "rooms": {
+                rid: {"name": r.name, "description": r.description}
+                for rid, r in world.rooms.items()
+            },
+            "items": {iid: {"name": i.name} for iid, i in world.items.items()},
+        }
+
+    if frontend_dist.exists():
+        assets_dir = frontend_dist / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+        @app.get("/", include_in_schema=False)
+        def serve_index() -> FileResponse:
+            return FileResponse(frontend_dist / "index.html")
 
     return app
 
