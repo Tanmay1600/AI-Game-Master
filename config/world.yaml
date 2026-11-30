@@ -1,0 +1,193 @@
+# World Configuration for AI Game Master
+# Note: Derived from the Candidate Brief PDF illustrative excerpt and extended
+# to a complete 8-room, 12-item world (see DECISIONS.md for documented assumptions).
+
+rules:
+  max_inventory: 5
+  min_health: 0
+  max_health: 10
+  buy_back_ratio: 0.5  # Half price, rounded down
+
+start:
+  room: cellar
+  health: 10
+  coins: 5
+  inventory: []
+
+rooms:
+  cellar:
+    name: Damp Cellar
+    description: Barrels line the damp stone walls. Wooden stairs lead up to the kitchen.
+    exits:
+      up: kitchen
+    items:
+      - oil_lamp
+      - rope
+
+  kitchen:
+    name: Old Kitchen
+    description: A cold hearth sits against the wall. A pantry lies west, the great hall north, and stairs lead down.
+    exits:
+      down: cellar
+      north: hall
+      west: pantry
+    items:
+      - bread
+      - brass_lamp
+
+  pantry:
+    name: Dusty Pantry
+    description: Cobwebbed shelves hold forgotten provisions. The kitchen is back to the east.
+    exits:
+      east: kitchen
+    items:
+      - herb_tea
+      - bitter_berries
+
+  hall:
+    name: Great Hall
+    description: Faded banners hang from high rafters. A shop lies east, a courtyard west, the kitchen south, and a locked iron door blocks the stairs going up.
+    exits:
+      south: kitchen
+      east: shop
+      west: courtyard
+      up: tower_stairs
+    locked:
+      up: iron_key
+    items: []
+
+  shop:
+    name: Marlo's Curio Shop
+    description: Shelves of trinkets and tools glitter by candlelight. Marlo stands behind the counter. The great hall is west.
+    exits:
+      west: hall
+    items: []
+
+  courtyard:
+    name: Overgrown Courtyard
+    description: Moss covers the flagstones beneath an open sky. The great hall is east.
+    exits:
+      east: hall
+    items:
+      - stone_statue
+      - brass_key
+
+  tower_stairs:
+    name: Winding Tower Stairs
+    description: Narrow stone steps spiral upward to a heavy brass-bound door. The great hall is down below.
+    exits:
+      down: hall
+      up: lantern_room
+    locked:
+      up: brass_key
+    items: []
+
+  lantern_room:
+    name: Beacon Tower
+    description: Wind whistles through tall arched windows around a dormant ancient beacon. Stairs lead down.
+    exits:
+      down: tower_stairs
+    items:
+      - ancient_beacon
+
+items:
+  oil_lamp:
+    name: oil lamp
+    portable: true
+    price: 4
+    description: A sturdy glass-and-tin lamp filled with oil.
+
+  rope:
+    name: hemp rope
+    portable: true
+    price: 2
+    description: A coiled length of tough hemp rope.
+
+  bread:
+    name: crusty bread
+    portable: true
+    price: 2
+    description: A surprisingly fresh loaf of crusty bread.
+    use_effect:
+      health_delta: 3
+      consumed: true
+
+  brass_lamp:
+    name: brass lamp
+    portable: true
+    price: 6
+    description: A polished brass lamp, heavy in the hand.
+
+  herb_tea:
+    name: herb tea
+    portable: true
+    price: 4
+    description: A restorative flask of spiced herbal tea.
+    use_effect:
+      health_delta: 4
+      consumed: true
+
+  bitter_berries:
+    name: bitter berries
+    portable: true
+    price: 1
+    description: Dark, pungent berries that look unsafe to eat.
+    use_effect:
+      health_delta: -5
+      consumed: true
+
+  stone_statue:
+    name: stone statue
+    portable: false
+    description: A weathered gargoyle carved from solid granite, far too heavy to lift.
+
+  brass_key:
+    name: brass key
+    portable: true
+    price: 4
+    description: An ornate brass key etched with a tower emblem.
+
+  ancient_beacon:
+    name: ancient beacon
+    portable: false
+    description: A massive iron brazier waiting to be lit.
+
+  iron_key:
+    name: iron key
+    portable: true
+    price: 4
+    description: A heavy iron key with a notched bit.
+
+  matches:
+    name: matches
+    portable: true
+    price: 2
+    description: A dry box of strike-anywhere matches.
+    use_effect:
+      required_room: lantern_room
+      required_items:
+        - oil_lamp
+      sets_flag: beacon_lit
+      consumed: true
+
+  spyglass:
+    name: brass spyglass
+    portable: true
+    price: 6
+    description: A collapsible spyglass with clear lenses.
+
+shopkeeper:
+  id: marlo
+  name: Marlo
+  room: shop
+  personality: cheerful, chatty, never gives discounts
+  stock:
+    iron_key: 4
+    matches: 2
+    spyglass: 6
+  buys_at: half price, rounded down
+
+win:
+  room: lantern_room
+  requires:
+    flag: beacon_lit
