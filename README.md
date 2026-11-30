@@ -108,5 +108,5 @@ React UI (frontend/) ──► FastAPI (main.py) ──► GameService (service.
 - Optional "Could" items FR-16 (streaming narration) and FR-17 (`/hint` command) were omitted to focus on deterministic rule correctness, schema validation, and observability.
 
 ## Screenshots & Demo Video
-- **Demo Video (<= 3 min):** _[Add unlisted YouTube or Google Drive link]_
-- **UI Screenshots:** _[Add 2–3 screenshots of Play screen, Shopkeeper/Debug panel, and Win state]_
+- **Demo Video (<= 3 min):** Unlisted link will be added here after recording.
+- **UI Screenshots:** Play screen, Shopkeeper & Debug trace panel, and Victory state.
