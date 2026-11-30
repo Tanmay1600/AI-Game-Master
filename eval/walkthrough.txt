@@ -1,0 +1,11 @@
+take oil lamp and go up
+take brass lamp and go north
+go west and take brass key
+go east and go east
+talk to marlo
+sell brass lamp
+buy iron key and buy matches
+go west
+use iron key on up and go up
+use brass key on up and go up
+light matches
