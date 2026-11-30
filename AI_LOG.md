@@ -1,18 +1,26 @@
 # AI Usage Log
 
 ## AI Tools Used
-- **Antigravity (Gemini-based coding assistant):** Used during Stage 1 to read and extract requirements from the Candidate Brief PDF, scaffold the FastAPI + Pydantic project structure, design `world_loader.py`, `storage.py`, `engine.py`, and write unit/integration tests and documentation.
+- **Antigravity (Gemini-based coding assistant):** Used across Stage 1 and Stage 2 to analyze the Candidate Brief PDF, scaffold the FastAPI + Pydantic backend, design `world_loader.py`, `storage.py`, `engine.py`, `llm_client.py`, `parser.py`, `narrator.py`, `turn_logger.py`, the React + Vite + Tailwind UI (`frontend/src/App.jsx`), the evaluation harness (`eval/run_eval.py`), tests, and documentation.
 
-## Representative Prompts (Stage 1)
+## Representative Prompts
 1. *"Read all 15 pages of the Candidate Brief PDF, extract the exact API contracts, action types, and rules, and identify any missing starter-kit specifications."*
 2. *"Implement a dynamic YAML world loader with Pydantic validation that enforces item conservation, exit validity, and key portability at startup."*
 3. *"Implement a deterministic RuleEngine supporting sequential multi-action execution that stops at the first invalid action while preserving prior valid actions."*
+4. *"Implement an OpenAI-compatible LLM client with Qwen3 `<think>` stripping, strict JSON schema validation with repair retry, `needs_clarification` handling, and `MOCK_LLM=1` support."*
+5. *"Build a React + Vite + Tailwind UI wired strictly to `/api/world`, `/api/new`, `/api/turn`, and `/api/sessions` with New/Save/Load, error/retry UI, and a Debug trace toggle."*
 
-## Example of an AI Mistake & How It Was Caught
-- **Mistake:** By default, FastAPI + Pydantic returns HTTP `422 Unprocessable Entity` with a `{"detail": [...]}` payload when a request body is missing required fields or has malformed JSON.
-- **How It Was Caught:** Cross-checking the Candidate Brief PDF (Section 8, page 9), which explicitly requires `400 with { "error": "..." }` for malformed JSON or missing fields.
-- **Fix:** Added a custom `@app.exception_handler(RequestValidationError)` in `src/game_master/main.py` returning `400` with `ErrorResponse(error=...)`, and verified it with `test_malformed_or_missing_fields_return_400`.
+## Examples of AI Mistakes & How They Were Caught
+1. **FastAPI `422` vs `400` error contract (Stage 1):**
+   - **Mistake:** FastAPI + Pydantic defaults to HTTP `422 Unprocessable Entity` on invalid request bodies.
+   - **Caught by:** Cross-checking Section 8 of the Candidate Brief PDF (`400 with { "error": "..." }`).
+   - **Fix:** Added a custom `@app.exception_handler(RequestValidationError)` in `src/game_master/main.py` returning HTTP `400`, verified by `test_malformed_or_missing_fields_return_400`.
+2. **Windows `TemporaryDirectory` SQLite file-lock crash (Stage 2):**
+   - **Mistake:** `eval/run_eval.py` used `tempfile.TemporaryDirectory()` without `ignore_cleanup_errors=True`, raising `PermissionError [WinError 32]` on Windows when SQLite hadn't released `eval.db` before cleanup.
+   - **Caught by:** Running `.venv\Scripts\python.exe eval/run_eval.py` directly on Windows and observing the traceback.
+   - **Fix:** Updated `TemporaryDirectory(ignore_cleanup_errors=True)`, verified with `ruff check` and a full `eval/run_eval.py` run producing `eval_results.json`.
 
 ## Time Spent
-- **Stage 1:** ~1.5 hours (PDF analysis, git/venv setup, world config, persistence, rule engine, FastAPI foundation, 28 tests, Ruff checks, and documentation).
-- **Stage 2:** ~1.5 hours (LLM client, Parser, Narrator, TurnLogger, `/api/turn` orchestration, React + Vite + Tailwind UI, 34 tests, evaluation harness, documentation, and submission packaging).
+- **Stage 1 (~1.5 hours):** PDF analysis, Git/venv setup, `world.yaml`, `world_loader.py`, `storage.py`, `engine.py`, FastAPI foundation, 28 tests, Ruff checks, and docs.
+- **Stage 2 (~2.0 hours):** `llm_client.py`, `parser.py`, `narrator.py`, `turn_logger.py`, `/api/turn` orchestration, React + Vite + Tailwind UI, 34 tests, `eval/run_eval.py`, documentation, and submission ZIP packaging.
+- **Total:** ~3.5 hours.

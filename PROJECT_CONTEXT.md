@@ -8,7 +8,7 @@ Full-stack AI Game Master application:
 - `src/game_master/world_loader.py`: `load_world_config(path)` with startup cross-reference and conservation validation.
 - `src/game_master/storage.py`: `SessionStore` (SQLite atomic transactions) and `build_initial_session()`.
 - `src/game_master/engine.py`: `RuleEngine` enforcing all 8 actions, sequential execution, stop-on-first-invalid, bounds, conservation, and win/loss detection.
-- `src/game_master/llm_client.py`: Async/sync `httpx` OpenAI-compatible chat-completions client + `MOCK_LLM=1` support + `<think>` tag stripping.
+- `src/game_master/llm_client.py`: `httpx` OpenAI-compatible chat-completions client + `MOCK_LLM=1` support + `<think>` tag stripping.
 - `src/game_master/parser.py`: Natural-language -> structured `ActionRequest` list with strict JSON schema validation, repair retry, and `needs_clarification`.
 - `src/game_master/narrator.py`: In-world narration grounded strictly in validated `ActionResult`s.
 - `src/game_master/turn_logger.py`: Per-turn JSONL observability logger (no secrets logged).
