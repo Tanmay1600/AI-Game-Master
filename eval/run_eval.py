@@ -46,17 +46,106 @@ def run_evaluation() -> dict:
     world = load_world_config(world_path)
     mock_mode = os.getenv("MOCK_LLM", "1") == "1"
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp = Path(tmpdir)
-        settings = Settings(
-            world_config_path=world_path,
-            database_path=tmp / "eval.db",
-            log_dir=tmp / "logs",
-            mock_llm=mock_mode,
-        )
-        app = create_app(settings=settings)
+    # Persistent temporary directory for evaluation (avoids Windows file‑lock issues)
+    eval_dir = ROOT_DIR / "eval_temp"
+    eval_dir.mkdir(parents=True, exist_ok=True)
+    # Ensure a clean database file for each run
+    eval_db = eval_dir / "eval.db"
+    if eval_db.exists():
+        try:
+            eval_db.unlink()
+        except Exception:
+            pass
+    # Log directory inside the same eval_dir
+    log_dir = eval_dir / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
 
-        latencies: list[float] = []
+    settings = Settings(
+        world_config_path=world_path,
+        database_path=eval_db,
+        log_dir=log_dir,
+        mock_llm=mock_mode,
+    )
+    app = create_app(settings=settings)
+
+
+    latencies: list[float] = []
+    cases: list[dict] = []
+    action_matches = 0
+    state_matches = 0
+    rule_violations = 0
+
+    with TestClient(app) as client:
+        # 1. Sample sessions
+        records = [
+            json.loads(line)
+            for line in SAMPLES_PATH.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        seen_sessions: set[str] = set()
+
+        for rec in records:
+            sid = f"eval-{rec['session']}"
+            if sid not in seen_sessions:
+                client.post("/api/new", json={"session_id": sid})
+                seen_sessions.add(sid)
+
+            t0 = time.perf_counter()
+            resp = client.post("/api/turn", json={"session_id": sid, "input": rec["input"]})
+            dt = time.perf_counter() - t0
+            latencies.append(dt)
+
+            body = resp.json()
+            got_state = body["state"]
+            if not _check_rule_invariants(got_state, world.rules.max_inventory, world.rules.max_health):
+                rule_violations += 1
+
+            act_ok = _actions_match(rec["expected_actions"], body["actions"])
+            st_ok = got_state == rec["expected_state"]
+            if act_ok:
+                action_matches += 1
+            if st_ok:
+                state_matches += 1
+            cases.append({
+                "session": rec["session"],
+                "turn": rec["turn"],
+                "input": rec["input"],
+                "expected": rec["expected_state"],
+                "got": got_state,
+                "pass": act_ok and st_ok,
+            })
+
+        # 2. Winning walkthrough
+        client.post("/api/new", json={"session_id": "eval-walkthrough"})
+        walkthrough_won = False
+        for cmd in WALKTHROUGH_PATH.read_text(encoding="utf-8").splitlines():
+            cmd = cmd.strip()
+            if not cmd:
+                continue
+            t0 = time.perf_counter()
+            resp = client.post("/api/turn", json={"session_id": "eval-walkthrough", "input": cmd})
+            latencies.append(time.perf_counter() - t0)
+            body = resp.json()
+            if not _check_rule_invariants(body["state"], world.rules.max_inventory, world.rules.max_health):
+                rule_violations += 1
+            if body["state"]["status"] == "won":
+                walkthrough_won = True
+
+        # 3. 60-turn stability session
+        client.post("/api/new", json={"session_id": "eval-60"})
+        long_latencies: list[float] = []
+        cycle_cmds = ["look around", "check inventory", "go up", "go down"]
+        for idx in range(60):
+            cmd = cycle_cmds[idx % len(cycle_cmds)]
+            t0 = time.perf_counter()
+            resp = client.post("/api/turn", json={"session_id": "eval-60", "input": cmd})
+            dt = time.perf_counter() - t0
+            long_latencies.append(dt)
+            latencies.append(dt)
+            body = resp.json()
+            if not _check_rule_invariants(body["state"], world.rules.max_inventory, world.rules.max_health):
+                rule_violations += 1
+
         cases: list[dict] = []
         action_matches = 0
         state_matches = 0
