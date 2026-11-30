@@ -1,32 +1,28 @@
 # Product Brief — AI Game Master
 
 ## Who the Player Is
-There are two users:
-1. **The Player:** Someone who enjoys classic text adventures (like *Zork*) and wants to type natural-language commands ("grab the lamp", "head upstairs", "buy the matches") without memorizing rigid parser syntax.
-2. **The Developer / Evaluator:** Needs full visibility into how commands are parsed, why each action was accepted or rejected by the engine, and confidence that no rule can ever be bypassed.
+1. **The Player:** Enjoys classic text adventures and types natural-language commands ("grab the lamp and go upstairs", "buy matches from Marlo") without rigid parser syntax.
+2. **The Developer / Evaluator:** Needs transparent visibility into LLM parsing, deterministic validation reasons, turn timings, and proof that game rules cannot be bypassed.
 
 ## What Makes the Game Fun
-- Natural-language freedom: players express multi-step intentions in plain English rather than strict verb-noun commands.
-- A living world: locked doors, consumable items, health hazards, a persistent shopkeeper (Marlo) with real inventory and pricing, and a clear goal (lighting the ancient beacon in `lantern_room`).
-- Immersive feedback (Stage 2+): in-world narration that reflects exactly what happened, including in-story explanations when an action is rejected.
+- Natural-language multi-action commands with in-world narration and shopkeeper dialogue.
+- A persistent 8-room, 12-item world with locked doors, consumable items, health hazards, and Marlo's curio shop.
+- Immediate, story-grounded explanations when actions are blocked or need clarification.
 
 ## What Makes the Game Fair
-- **Deterministic rule enforcement:** Every move, item pickup/drop, key unlock, health change, coin transaction, and win/loss check is enforced in Python (`RuleEngine`) against `world.yaml`.
-- **Item conservation:** Every item exists in exactly one place (a room, player inventory, or shopkeeper stock) unless explicitly consumed by a configured rule.
-- **Sequential multi-action safety:** Multi-action turns run in order and stop at the first invalid action, preserving earlier valid actions without executing later ones.
-- **Atomic persistence:** Sessions are saved in SQLite transactions so a failed turn or server restart never leaves half-applied state.
+- **Deterministic rule enforcement:** Every move, pickup/drop, unlock, health change, trade, and win/loss check is enforced in `RuleEngine` (`src/game_master/engine.py`).
+- **Item conservation & bounds:** Items exist in one location at a time; inventory capacity, health bounds, and coins are strictly bounded.
+- **Sequential multi-action safety:** Multi-action turns execute sequentially and stop at the first invalid action.
+- **No mutation on failure:** Ambiguous inputs (`needs_clarification`), LLM timeouts/errors (`503`), and post-game turns never mutate persisted state.
 
-## What Has Been Built (Stage 1)
-- Dynamic YAML world loader with startup cross-reference and conservation validation (`world_loader.py`).
-- Transactional SQLite session persistence supporting multiple independent sessions (`storage.py`).
-- Complete deterministic `RuleEngine` covering all 8 required actions (`move`, `take`, `drop`, `use`, `talk`, `trade`, `look`, `inventory`), capacity/health/coin bounds, and win/loss detection (`engine.py`).
-- FastAPI foundation endpoints (`GET /api/health`, `POST /api/new`, and `POST /api/turn` contract validation) with 28 passing unit/integration tests.
+## What Has Been Built
+- **Backend & Rule Engine:** Dynamic `world.yaml` loader (`world_loader.py`), atomic SQLite persistence (`storage.py`), deterministic `RuleEngine` (`engine.py`), and FastAPI API (`main.py`).
+- **LLM Integration:** OpenAI-compatible `LLMClient` (`llm_client.py`) supporting local Ollama (`qwen3:4b`) and `MOCK_LLM=1`, strict JSON `Parser` (`parser.py`) with `<think>` stripping, retry/repair, and `needs_clarification`, plus grounded `Narrator` (`narrator.py`) and JSONL `TurnLogger` (`turn_logger.py`).
+- **Frontend UI:** React + Vite + Tailwind web app (`frontend/`) with story log, Enter-to-submit command bar, live state panel, New/Save/Load session controls, friendly error/retry banner, win/loss overlay, and Debug trace toggle.
+- **Evaluation & Verification:** 34 passing unit/integration tests and `eval/run_eval.py` generating `eval_results.json` (100% action accuracy, 0 rule violations, 100% state match, walkthrough won, 60-turn stability verified in mock mode).
 
-## What Was Deliberately Excluded (Stage 1 Scope)
-- LLM integration, natural-language parsing, and narration (Stage 2).
-- Web UI, debug panel, and `make eval` harness (Stage 3).
-- Non-goals from the brief: graphics, sound, combat, multiplayer, accounts, or cloud deployment.
-
-## Future Improvements (Stages 2 & 3)
-- Stage 2: Connect OpenAI-compatible `qwen3:4b` (and `MOCK_LLM=1` mode) via a two-step Parser → RuleEngine → Narrator pipeline with strict schema validation and timeouts.
-- Stage 3: Build the Play/State/Debug web UI, implement `make eval`, run a 60-turn stability test, and record the demo video.
+## Requirements Coverage
+- Dynamic world configuration & zero hardcoding: Covered (`config/world.yaml`, `.env`).
+- Max 2 LLM calls/turn, prompt-injection resistance, timeout/503 safety: Covered.
+- All API contracts (`/api/health`, `/api/new`, `/api/turn`, `/api/sessions*`, `/api/world`, 400/404/503): Covered.
+- Responsive React UI + Debug panel: Covered.

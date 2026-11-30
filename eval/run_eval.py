@@ -2,11 +2,11 @@
 
 import json
 import os
-from pathlib import Path
 import platform
 import statistics
 import tempfile
 import time
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -46,27 +46,15 @@ def run_evaluation() -> dict:
     world = load_world_config(world_path)
     mock_mode = os.getenv("MOCK_LLM", "1") == "1"
 
-    # Persistent temporary directory for evaluation (avoids Windows file‑lock issues)
-    eval_dir = ROOT_DIR / "eval_temp"
-    eval_dir.mkdir(parents=True, exist_ok=True)
-    # Ensure a clean database file for each run
-    eval_db = eval_dir / "eval.db"
-    if eval_db.exists():
-        try:
-            eval_db.unlink()
-        except Exception:
-            pass
-    # Log directory inside the same eval_dir
-    log_dir = eval_dir / "logs"
-    log_dir.mkdir(parents=True, exist_ok=True)
-
-    settings = Settings(
-        world_config_path=world_path,
-        database_path=eval_db,
-        log_dir=log_dir,
-        mock_llm=mock_mode,
-    )
-    app = create_app(settings=settings)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+        tmp = Path(tmpdir)
+        settings = Settings(
+            world_config_path=world_path,
+            database_path=tmp / "eval.db",
+            log_dir=tmp / "logs",
+            mock_llm=mock_mode,
+        )
+        app = create_app(settings=settings)
 
 
     latencies: list[float] = []
@@ -97,7 +85,9 @@ def run_evaluation() -> dict:
 
             body = resp.json()
             got_state = body["state"]
-            if not _check_rule_invariants(got_state, world.rules.max_inventory, world.rules.max_health):
+            if not _check_rule_invariants(
+                got_state, world.rules.max_inventory, world.rules.max_health
+            ):
                 rule_violations += 1
 
             act_ok = _actions_match(rec["expected_actions"], body["actions"])
@@ -126,7 +116,9 @@ def run_evaluation() -> dict:
             resp = client.post("/api/turn", json={"session_id": "eval-walkthrough", "input": cmd})
             latencies.append(time.perf_counter() - t0)
             body = resp.json()
-            if not _check_rule_invariants(body["state"], world.rules.max_inventory, world.rules.max_health):
+            if not _check_rule_invariants(
+                body["state"], world.rules.max_inventory, world.rules.max_health
+            ):
                 rule_violations += 1
             if body["state"]["status"] == "won":
                 walkthrough_won = True
@@ -143,7 +135,9 @@ def run_evaluation() -> dict:
             long_latencies.append(dt)
             latencies.append(dt)
             body = resp.json()
-            if not _check_rule_invariants(body["state"], world.rules.max_inventory, world.rules.max_health):
+            if not _check_rule_invariants(
+                body["state"], world.rules.max_inventory, world.rules.max_health
+            ):
                 rule_violations += 1
 
         cases: list[dict] = []

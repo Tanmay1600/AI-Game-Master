@@ -33,8 +33,10 @@
 - **Why:** Section 8 of the Candidate Brief explicitly specifies `400 with { "error": "..." }` for malformed JSON or missing fields.
 - **Trade-offs:** Slightly less verbose field-level Pydantic error detail in the HTTP response body, keeping the error contract clean and compliant.
 
-## 6. Stage 1 `/api/turn` Foundation Behavior
-- **Decision:** Implement request validation (`400`), session lookup (`404`), and post-game handling (`200`) on `POST /api/turn` now, returning `503` for active turns until Stage 2.
-- **Alternatives Considered:** Returning fake/hardcoded narration on `/api/turn` in Stage 1.
-- **Why:** Keeps Stage 1 honest (no fake LLM responses) while verifying the exact API error and post-game contracts.
-- **Trade-offs:** Interactive `/api/turn` gameplay begins in Stage 2.
+## 6. Two-Call LLM Pipeline (Parser + Narrator) & Mock Mode
+- **Decision:** Split turn processing into two bounded LLM calls (`Parser` -> `RuleEngine` -> `Narrator`) with strict Pydantic validation, `<think>` tag stripping, one repair retry on malformed JSON, and `MOCK_LLM=1` deterministic fallback.
+- **Why:** Guarantees at most 2 LLM calls per turn, prevents prompt injection from altering state, and allows full offline testing and evaluation without a running Ollama instance.
+
+## 7. Frontend Architecture (React + Vite + Tailwind)
+- **Decision:** Build a single-page React + Vite + Tailwind app in `frontend/` served statically by FastAPI from `frontend/dist` (or via Vite dev server in development).
+- **Why:** Zero hardcoded game state on the client—all room names, intros, inventory limits, turns, sessions, and debug traces are fetched from `/api/world`, `/api/new`, `/api/turn`, and `/api/sessions*`.

@@ -15,3 +15,4 @@
 
 ## Time Spent
 - **Stage 1:** ~1.5 hours (PDF analysis, git/venv setup, world config, persistence, rule engine, FastAPI foundation, 28 tests, Ruff checks, and documentation).
+- **Stage 2:** ~1.5 hours (LLM client, Parser, Narrator, TurnLogger, `/api/turn` orchestration, React + Vite + Tailwind UI, 34 tests, evaluation harness, documentation, and submission packaging).
