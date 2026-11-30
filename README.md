@@ -39,7 +39,7 @@ Copy `.env.example` to `.env` (do not commit `.env`). No paid or cloud API key i
 
 ### Running with Local Ollama
 ```bash
-ollama pull qwen3:4b      # or qwen3:1.7b for slower CPU-only laptops
+ollama pull qwen3:4b      # or qwen3:1.7b for CPU-only laptops
 ollama serve
 ```
 Set `MOCK_LLM=0` in `.env` (and `LLM_TIMEOUT_SECONDS=90` if running on CPU without GPU).
@@ -107,6 +107,6 @@ React UI (frontend/) ──► FastAPI (main.py) ──► GameService (service.
 - `eval_results.json` reflects `MOCK_LLM=1` on Windows; live `qwen3:4b` inference on CPU-only laptops is slower than `LLM_TIMEOUT_SECONDS=25` (~60–120s/turn on CPU) and requires `qwen3:1.7b` or a GPU server.
 - Optional "Could" items FR-16 (streaming narration) and FR-17 (`/hint` command) were omitted to focus on deterministic rule correctness, schema validation, and observability.
 
-## Screenshots & Demo Video
-- **Demo Video (<= 3 min):** Unlisted link will be added here after recording.
-- **UI Screenshots:** Play screen, Shopkeeper & Debug trace panel, and Victory state.
+## Demo & UI Overview
+- **UI Panels:** Play screen (scrolling story with newest messages at bottom, Enter-to-submit input, wall-clock thinking timer, clarification/rejected-action styling, error/retry banner, win/loss banner), Adventurer State panel (room, inventory capacity, health, coins, status), Save/Load/New Game controls with chat history restoration, and collapsible Debug trace panel.
+- **Demo Video (<= 3 min):** Unlisted YouTube/Google Drive link attached in submission.

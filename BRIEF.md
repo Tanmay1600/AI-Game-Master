@@ -5,7 +5,7 @@
 2. **The Developer / Evaluator:** Needs transparent observability into how natural-language commands are parsed, why each action was accepted or rejected, turn-by-turn timings, and guarantees that no game rule can be bypassed by prompt injection or model hallucinations.
 
 ## What Makes the Game Fun
-- **Natural-language freedom:** Players issue single or multi-step commands in plain English and receive concise, in-world narration.
+- **Natural-language freedom:** Single and multi-step commands in plain English with concise, in-world narration.
 - **Persistent world state:** An 8-room, 12-item world with locked doors, consumable items, health effects, and a persistent shopkeeper (Marlo) whose stock and coin transactions carry across turns.
 - **In-world failure & clarification:** Rejected actions (*door_locked*, *insufficient_coins*, *inventory_full*) are explained in character rather than surfacing raw error codes, and ambiguous inputs trigger clarifying questions instead of silent wrong guesses.
 
