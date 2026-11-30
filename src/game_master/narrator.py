@@ -94,7 +94,7 @@ class TurnNarrator:
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.6,
-            max_tokens=300,
+            max_tokens=1500,
         )
         narration = resp.content.strip() or self._narrate_mock(session, results).narration
         return NarratorResult(
@@ -114,10 +114,16 @@ class TurnNarrator:
                 parts.append(self._describe_success(session, res))
 
         if session.player.status == GameStatus.WON:
-            parts.append(
-                "The ancient beacon blazes to life, casting warm light across the tower! "
-                "You have won the adventure!"
-            )
+            win_room = self._world.rooms[self._world.win.room].name
+            win_flag = self._world.win.requires.flag
+            if win_flag:
+                flag_label = win_flag.replace("_", " ")
+                parts.append(
+                    f"With {flag_label} achieved in {win_room}, "
+                    "you have won the adventure!"
+                )
+            else:
+                parts.append(f"You have reached {win_room} and won the adventure!")
         elif session.player.status == GameStatus.LOST:
             parts.append(
                 "Your strength gives out and darkness closes in. "

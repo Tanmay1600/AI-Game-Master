@@ -21,26 +21,28 @@ make run
 
 Open **http://localhost:8000** in Chrome or Firefox.
 
-> **No API Key Required:** By default, `MOCK_LLM=1` runs the full app offline with zero external dependencies. For live LLM gameplay, use local **Ollama** (`LLM_API_KEY=none`):
-> ```bash
-> ollama pull qwen3:4b
-> ollama serve
-> ```
-> Then copy `.env.example` to `.env` and set `MOCK_LLM=0`.
+## Model & Environment Configuration (`.env.example`)
 
-## Configuration (`.env.example`)
+Copy `.env.example` to `.env` (do not commit `.env`). No paid or cloud API key is required.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `APP_HOST` / `APP_PORT` | `0.0.0.0` / `8000` | FastAPI server bind address |
-| `WORLD_CONFIG_PATH` | `config/world.yaml` | Dynamic world, items, shopkeeper, and rules config |
+| `WORLD_CONFIG_PATH` | `config/world.yaml` | Dynamic world, items, shopkeeper, and rules YAML |
 | `DATABASE_PATH` | `data/game_master.db` | SQLite session persistence database |
-| `LOG_DIR` | `logs` | Per-turn JSONL observability logs |
-| `LLM_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible chat-completions endpoint (Ollama) |
+| `LOG_DIR` | `logs` | Per-turn JSONL observability logs (`turns.jsonl`) |
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible chat-completions endpoint |
 | `LLM_MODEL` | `qwen3:4b` | Model name sent to the endpoint |
-| `LLM_API_KEY` | `none` | Local Ollama requires no real key |
-| `LLM_TIMEOUT_SECONDS` | `25` | Timeout per model request |
+| `LLM_API_KEY` | `none` | Local Ollama requires no real API key |
+| `LLM_TIMEOUT_SECONDS` | `25` | HTTP timeout per model call (raise on CPU-only laptops) |
 | `MOCK_LLM` | `1` | `1` = deterministic offline mode, `0` = live LLM |
+
+### Running with Local Ollama
+```bash
+ollama pull qwen3:4b      # or qwen3:1.7b for slower CPU-only laptops
+ollama serve
+```
+Set `MOCK_LLM=0` in `.env` (and `LLM_TIMEOUT_SECONDS=90` if running on CPU without GPU).
 
 ## Architecture Overview
 
@@ -50,31 +52,38 @@ Player Input
    ▼
 React UI (frontend/) ──► FastAPI (main.py) ──► GameService (service.py)
                                                    │
-   ┌───────────────────────────────────────────────┘
-   ├──► 1. Parser (parser.py)         [LLM Call 1: natural language -> JSON actions + schema check/retry]
-   ├──► 2. RuleEngine (engine.py)     [Pure Python: validates & executes sequentially, stops on 1st invalid]
-   ├──► 3. SessionStore (storage.py)  [Atomic SQLite persistence per session_id]
-   ├──► 4. Narrator (narrator.py)     [LLM Call 2: in-world story grounded strictly in ActionResults]
-   └──► 5. TurnLogger (turn_logger.py)[JSONL trace: inputs, raw outputs, validations, timings]
+   ├──► 1. TurnParser (parser.py)       [LLM Call 1: JSON mode + Pydantic validation + normalizer]
+   ├──► 2. RuleEngine (engine.py)       [Pure Python: sequential execution, stops on 1st invalid]
+   ├──► 3. SessionStore (storage.py)    [Atomic SQLite persistence per session_id]
+   ├──► 4. TurnNarrator (narrator.py)   [LLM Call 2: in-world narration from ActionResults only]
+   └──► 5. TurnLogger (turn_logger.py)  [JSONL trace: inputs, raw outputs, validations, timings]
 ```
 
-- **Max 2 LLM calls per turn** (Parser + Narrator); the model has zero authority over state.
-- **Prompt-injection resistance:** Player text is isolated in the user message and never overrides system rules or schemas.
-- **Sequential safety:** Multi-action turns stop at the first invalid action; ambiguous inputs trigger `needs_clarification: true` with no state mutation.
+- **Maximum 2 LLM calls per turn** (Parser + Narrator); zero LLM authority over state.
+- **Prompt-injection resistance:** Player input is isolated inside `<player_input>` tags in the user message and validated strictly against the 8-action schema and `RuleEngine`.
+- **Sequential multi-action safety:** Multi-action turns run in order and stop at the first invalid action without running subsequent actions.
+- **Ambiguity & failure safety:** Clarifications (`needs_clarification=true`), `503` model timeouts/errors, and post-game turns never mutate persisted state.
 
-## API Endpoints
+## API Contract
 
 - `GET /api/health` → `200 {"ok": true}`
+- `GET /api/world` → World metadata (room names, item names, limits, starting intro, dynamic example commands)
 - `POST /api/new` → `{"session_id": "..."}` → `200 {"state": {...}}`
-- `POST /api/turn` → `{"session_id": "...", "input": "..."}` → `200 {"narration", "actions", "needs_clarification", "state", "debug"}` (`400` malformed JSON/missing fields, `404` unknown session, `503` LLM unavailable/timeout with no state mutation)
-- `GET /api/world`, `GET /api/sessions`, `GET /api/sessions/{session_id}`, `GET /api/sessions/{session_id}/debug`
+- `POST /api/turn` → `{"session_id": "...", "input": "..."}` → `200 {"narration", "actions", "needs_clarification", "state"}`
+  - `400 {"error": "..."}` for malformed JSON or missing required fields
+  - `404 {"error": "..."}` for unknown `session_id`
+  - `503 {"error": "..."}` for model timeout or unavailability (state unchanged)
+  - `200` with `actions: []` for post-game turns (state unchanged)
+- `GET /api/sessions` → List saved session IDs
+- `GET /api/sessions/{session_id}` → Load session state (`404` if missing)
+- `GET /api/sessions/{session_id}/debug` → Per-turn debug trace logs and chat history
 
-## Tests, Linting & Evaluation Findings
+## Tests, Linting & Evaluation
 
 ```powershell
-.venv\Scripts\python -m pytest -v                 # or: make test
-.venv\Scripts\python -m ruff check src tests eval  # or: make lint
-.venv\Scripts\python eval/run_eval.py              # or: make eval
+.venv\Scripts\python -m pytest -v                  # or: make test
+.venv\Scripts\python -m ruff check src tests eval   # or: make lint
+.venv\Scripts\python eval/run_eval.py               # or: make eval
 ```
 
 ### Measured Evaluation Results (`eval_results.json`, `MOCK_LLM=1`)
@@ -82,18 +91,22 @@ React UI (frontend/) ──► FastAPI (main.py) ──► GameService (service.
 - **Rule violations:** `0`
 - **State match:** `1.0` (100%)
 - **Walkthrough won:** `true`
-- **Latency (incl. 60-turn stability session):** `p50 = 0.0372s`, `p90 = 0.0475s`, `early_avg = 0.0420s`, `late_avg = 0.0434s` (flat latency across 60 turns due to compact state summary rather than full chat history)
+- **Latency (incl. 60-turn stability session):** `p50 = 0.0372s`, `p90 = 0.0475s`, `early_avg = 0.0420s`, `late_avg = 0.0434s`
 
-### Failure Modes Found & Fixed During Development
-1. **Malformed/thinking-wrapped JSON from small models:** Fixed via `<think>...</think>` stripping, JSON fence extraction, Pydantic schema validation, and a 1-shot repair retry.
-2. **FastAPI `422` vs `400` contract mismatch:** Added custom `RequestValidationError` handler returning HTTP `400` with `{"error": "..."}`.
-3. **Windows `TemporaryDirectory` file-lock error in `eval/run_eval.py`:** Fixed with `ignore_cleanup_errors=True` so SQLite handle release never crashes cleanup.
+### Live Local Model Verification (`MOCK_LLM=0`, Ollama `qwen3:1.7b` on CPU)
+- Verified end-to-end against `POST /api/turn` from `cellar` through `kitchen`, `hall`, `courtyard`, `shop` (selling `brass_lamp`, buying `iron_key` + `matches`), `tower_stairs`, and `lantern_room` to `status: "won"` (`beacon_lit: true`), with 0 rule violations.
+
+### Failure Modes Found & Fixed
+1. **Qwen3 thinking token truncation:** Ollama's `Qwen3 4B Thinking 2507` exhausted `max_tokens=400` in `message.reasoning`, leaving `message.content` empty. Fixed by raising `max_tokens` (`2048` parser / `1500` narrator) and enabling `response_format: {"type": "json_object"}` for parser calls.
+2. **Small-model JSON & ID formatting quirks:** `qwen3:1.7b` occasionally produced trailing brackets, display names (`"brass key"` instead of `"brass_key"`), or direction keys (`{"east": ""}`). Fixed with JSON object extraction, GBNF `json_object` mode, and `_normalize_actions()` in `parser.py`.
+3. **FastAPI `422` vs `400` contract mismatch:** Overrode `RequestValidationError` in `main.py` to return HTTP `400` with `{"error": "..."}`.
+4. **Windows `TemporaryDirectory` file-lock error in `eval/run_eval.py`:** Fixed with `ignore_cleanup_errors=True`.
 
 ## Known Limitations
 - `config/world.yaml`, `eval/sample_sessions.jsonl`, and `eval/walkthrough.txt` were authored from the Candidate Brief PDF excerpt because no separate starter-kit ZIP was provided; any compliant `world.yaml` can be swapped in via `WORLD_CONFIG_PATH`.
-- `eval_results.json` reflects `MOCK_LLM=1` on Windows; live `qwen3:4b` accuracy and latency depend on local Ollama hardware.
-- Streaming narration (FR-16) and `/hint` (FR-17) were scoped out to prioritize rock-solid rule enforcement, schema validation, and debug observability.
+- `eval_results.json` reflects `MOCK_LLM=1` on Windows; live `qwen3:4b` inference on CPU-only laptops is slower than `LLM_TIMEOUT_SECONDS=25` (~60–120s/turn on CPU) and requires `qwen3:1.7b` or a GPU server.
+- Optional "Could" items FR-16 (streaming narration) and FR-17 (`/hint` command) were omitted to focus on deterministic rule correctness, schema validation, and observability.
 
 ## Screenshots & Demo Video
-- **Demo Video (<= 3 min):** _[Add unlisted YouTube or Google Drive link before final upload]_
-- **UI Screenshots:** _[Capture 2–3 screenshots of Play screen, Shopkeeper/Debug panel, and Win state when recording the demo]_
+- **Demo Video (<= 3 min):** _[Add unlisted YouTube or Google Drive link]_
+- **UI Screenshots:** _[Add 2–3 screenshots of Play screen, Shopkeeper/Debug panel, and Win state]_

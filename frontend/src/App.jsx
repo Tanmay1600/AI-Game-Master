@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
-const EXAMPLE_COMMANDS = [
+const DEFAULT_EXAMPLE_COMMANDS = [
   'look around',
-  'take the oil lamp and go up',
   'check inventory',
 ]
 
@@ -27,6 +26,7 @@ export default function App() {
 
   const inputRef = useRef(null)
   const storyEndRef = useRef(null)
+  const thinkingStartRef = useRef(null)
 
   useEffect(() => {
     storyEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -34,14 +34,46 @@ export default function App() {
 
   useEffect(() => {
     if (!isThinking) {
+      thinkingStartRef.current = null
       setElapsedSec(0)
       return
     }
+    thinkingStartRef.current = Date.now()
     const timer = setInterval(() => {
-      setElapsedSec((prev) => +(prev + 0.1).toFixed(1))
+      if (thinkingStartRef.current) {
+        setElapsedSec(+((Date.now() - thinkingStartRef.current) / 1000).toFixed(1))
+      }
     }, 100)
     return () => clearInterval(timer)
   }, [isThinking])
+
+  function buildStoryFromTurns(turns, meta) {
+    const intro =
+      meta?.start_intro || 'Your adventure begins. Type a command below to explore.'
+    const entries = [{ id: 'intro', kind: 'intro', text: intro }]
+    ;(turns || []).forEach((turn, idx) => {
+      if (turn.error) return
+      if (turn.input) {
+        entries.push({ id: `p-${idx}`, kind: 'player', text: turn.input })
+      }
+      if (turn.narration) {
+        const hasRejected =
+          Array.isArray(turn.validation_results) &&
+          turn.validation_results.some((a) => a.valid === false)
+        entries.push({
+          id: `n-${idx}`,
+          kind: turn.needs_clarification
+            ? 'clarification'
+            : hasRejected
+              ? 'rejected'
+              : 'narration',
+          text: turn.narration,
+          actions: turn.validation_results || [],
+        })
+      }
+    })
+    return entries
+  }
 
   useEffect(() => {
     let active = true
@@ -51,6 +83,14 @@ export default function App() {
         const worldJson = worldRes.ok ? await worldRes.json() : null
         if (active && worldJson) {
           setWorldMeta(worldJson)
+        }
+        const savedSid = localStorage.getItem('ai_gm_session_id')
+        if (savedSid) {
+          const checkRes = await fetch(`/api/sessions/${encodeURIComponent(savedSid)}`)
+          if (checkRes.ok) {
+            await handleLoadSession(savedSid, worldJson)
+            return
+          }
         }
         await startNewGame(generateSessionId(), worldJson)
       } catch {
@@ -108,6 +148,7 @@ export default function App() {
       return
     }
     const data = await res.json()
+    localStorage.setItem('ai_gm_session_id', newSid)
     setSessionId(newSid)
     setGameState(data.state)
     setDebugTurns([])
@@ -119,12 +160,13 @@ export default function App() {
   }
 
   async function handleSave() {
+    localStorage.setItem('ai_gm_session_id', sessionId)
     setStatusBanner(`Session "${sessionId}" is saved in SQLite.`)
     await refreshSessions()
     setTimeout(() => setStatusBanner(null), 3000)
   }
 
-  async function handleLoadSession(targetSid) {
+  async function handleLoadSession(targetSid, metaOverride = worldMeta) {
     setErrorState(null)
     const res = await fetch(`/api/sessions/${encodeURIComponent(targetSid)}`)
     if (!res.ok) {
@@ -135,17 +177,16 @@ export default function App() {
       return
     }
     const data = await res.json()
+    localStorage.setItem('ai_gm_session_id', targetSid)
     setSessionId(targetSid)
     setGameState(data.state)
     setLoadModalOpen(false)
-    setStory([
-      {
-        id: Date.now(),
-        kind: 'intro',
-        text: `Resumed saved adventure "${targetSid}".`,
-      },
-    ])
-    await refreshDebug(targetSid)
+    const debugRes = await fetch(`/api/sessions/${encodeURIComponent(targetSid)}/debug`)
+    const debugData = debugRes.ok ? await debugRes.json() : { turns: [] }
+    const turns = debugData.turns || []
+    setDebugTurns(turns)
+    setStory(buildStoryFromTurns(turns, metaOverride))
+    await refreshSessions()
     setTimeout(() => inputRef.current?.focus(), 20)
   }
 
@@ -315,7 +356,7 @@ export default function App() {
                   <div className="p-4 rounded-lg bg-stone-800/70 border border-stone-700 text-stone-200 space-y-3">
                     <p className="leading-relaxed">{entry.text}</p>
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {EXAMPLE_COMMANDS.map((cmd) => (
+                      {(worldMeta?.example_commands || DEFAULT_EXAMPLE_COMMANDS).map((cmd) => (
                         <button
                           key={cmd}
                           type="button"

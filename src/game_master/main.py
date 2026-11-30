@@ -142,11 +142,22 @@ def create_app(
     def get_world_metadata(request: Request) -> dict:
         world: WorldConfig = request.app.state.world
         start_room = world.rooms[world.start.room]
+        example_commands = ["look around"]
+        if start_room.items and start_room.exits:
+            first_item = world.items[start_room.items[0]].name
+            first_dir = next(iter(start_room.exits))
+            example_commands.append(f"take the {first_item} and go {first_dir}")
+        elif start_room.exits:
+            first_dir = next(iter(start_room.exits))
+            example_commands.append(f"go {first_dir}")
+        example_commands.append("check inventory")
+
         return {
             "max_inventory": world.rules.max_inventory,
             "max_health": world.rules.max_health,
             "start_room": world.start.room,
             "start_intro": f"{start_room.name}: {start_room.description}",
+            "example_commands": example_commands,
             "rooms": {
                 rid: {"name": r.name, "description": r.description}
                 for rid, r in world.rooms.items()

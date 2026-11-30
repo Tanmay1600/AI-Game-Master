@@ -127,6 +127,7 @@ class GameService:
             self._log_turn_safe(
                 session_id=session_id,
                 player_input=player_input,
+                narration=question,
                 parser_raw=parsed.raw_model_output,
                 parsed_actions=[],
                 validation_results=[],
@@ -173,6 +174,7 @@ class GameService:
         self._log_turn_safe(
             session_id=session_id,
             player_input=player_input,
+            narration=narrated.narration,
             parser_raw=parsed.raw_model_output,
             narrator_raw=narrated.raw_model_output,
             parsed_actions=[a.model_dump() for a in parsed.actions],
@@ -197,6 +199,7 @@ class GameService:
         session_id: str,
         player_input: str,
         state: PlayerState,
+        narration: str = "",
         parser_raw: str = "",
         narrator_raw: str = "",
         parsed_actions: list[dict] | None = None,
@@ -214,6 +217,7 @@ class GameService:
             {
                 "session_id": session_id,
                 "input": player_input,
+                "narration": narration,
                 "parser_raw_output": parser_raw,
                 "narrator_raw_output": narrator_raw,
                 "parsed_actions": parsed_actions or [],

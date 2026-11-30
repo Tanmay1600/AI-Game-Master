@@ -44,6 +44,7 @@ class LLMClient:
         messages: list[dict[str, str]],
         temperature: float = 0.2,
         max_tokens: int = 512,
+        json_mode: bool = False,
     ) -> LLMResponse:
         """Send a chat completion request and return cleaned content + timing."""
         url = f"{self._base_url}/chat/completions"
@@ -51,12 +52,14 @@ class LLMClient:
         if self._api_key and self._api_key.lower() != "none":
             headers["Authorization"] = f"Bearer {self._api_key}"
 
-        payload = {
+        payload: dict = {
             "model": self._model,
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
 
         start = time.perf_counter()
         try:

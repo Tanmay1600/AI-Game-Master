@@ -1,30 +1,30 @@
 # Product Brief — AI Game Master
 
 ## Who the Player Is
-1. **The Player:** A fan of classic text adventures (like *Zork*) who wants to type natural, multi-step plain-English commands (*"grab the oil lamp and go upstairs"*, *"buy matches from Marlo"*) without memorizing rigid verb-noun syntax.
-2. **The Developer / Evaluator:** Someone verifying an AI system in production who needs transparent observability into how commands were parsed, why each action succeeded or failed, and mathematical confidence that no rule can ever be bypassed.
+1. **The Player:** Enjoys classic text adventures (such as *Zork*) and wants to type natural, multi-step plain-English commands (*"grab the oil lamp and go up"*, *"buy matches from marlo"*) without memorizing rigid command syntax.
+2. **The Developer / Evaluator:** Needs transparent observability into how natural-language commands are parsed, why each action was accepted or rejected, turn-by-turn timings, and guarantees that no game rule can be bypassed by prompt injection or model hallucinations.
 
 ## What Makes the Game Fun
-- **Natural-language freedom:** Players express multi-step intentions in one sentence and receive atmospheric, in-world narration.
-- **A reactive, persistent world:** An 8-room, 12-item map with locked doors, consumable items, health hazards, and a cheerful, no-discounts shopkeeper (Marlo) whose stock and coins persist across turns.
-- **Immersion on failure:** Invalid moves (*"The iron door is locked"*) and ambiguous commands (*needs_clarification*) are handled naturally in-story rather than with raw errors or silent bad guesses.
+- **Natural-language freedom:** Players issue single or multi-step commands in plain English and receive concise, in-world narration.
+- **Persistent world state:** An 8-room, 12-item world with locked doors, consumable items, health effects, and a persistent shopkeeper (Marlo) whose stock and coin transactions carry across turns.
+- **In-world failure & clarification:** Rejected actions (*door_locked*, *insufficient_coins*, *inventory_full*) are explained in character rather than surfacing raw error codes, and ambiguous inputs trigger clarifying questions instead of silent wrong guesses.
 
 ## What Makes the Game Fair
-- **100% deterministic rule enforcement:** Every move, pickup/drop, key unlock, health delta, trade, and win/loss check runs exclusively in Python (`RuleEngine`) against `config/world.yaml`.
-- **Item conservation & strict bounds:** Every item exists in exactly one place (room, player inventory, or shop stock) unless consumed by rule; inventory capacity (`5`), health (`0–10`), and coins (`>= 0`) are strictly enforced.
-- **Sequential multi-action safety:** Multi-action turns execute in order and stop immediately at the first invalid action, preserving earlier valid steps without executing later ones.
-- **Zero mutation on failure:** Ambiguous clarifications, LLM timeouts/errors (`503`), and post-game inputs never mutate persisted SQLite state.
+- **Deterministic rule enforcement:** Every move, pickup, drop, key unlock, item effect, trade, health bound (`0–10`), coin bound (`>= 0`), and win/loss check runs exclusively in Python (`RuleEngine`) against `config/world.yaml`.
+- **Item conservation:** Every item exists in one place at a time (a room, player inventory, or shopkeeper stock) unless explicitly consumed by a configured `use_effect`.
+- **Sequential multi-action safety:** Multi-action turns execute in order and stop immediately at the first invalid action, preserving prior valid steps without executing later ones.
+- **No mutation on failure:** Clarifications (`needs_clarification=true`), `503` model timeouts/errors, and post-game turns never alter persisted SQLite state.
 
 ## What Was Built
-- **Dynamic World & Persistence:** Startup-validated YAML loader (`world_loader.py`) and atomic SQLite `SessionStore` (`storage.py`) supporting independent concurrent sessions.
-- **Deterministic Engine & FastAPI API:** `RuleEngine` (`engine.py`) for all 8 actions (`move`, `take`, `drop`, `use`, `talk`, `trade`, `look`, `inventory`), plus `GET /api/health`, `POST /api/new`, `POST /api/turn`, `GET /api/world`, and `/api/sessions*`.
-- **Two-Call LLM Pipeline:** OpenAI-compatible `LLMClient` (`llm_client.py`) supporting local Ollama (`qwen3:4b`) and `MOCK_LLM=1`, strict JSON `Parser` (`parser.py`), grounded `Narrator` (`narrator.py`), and JSONL `TurnLogger` (`turn_logger.py`).
-- **Web UI & Eval Suite:** React + Vite + Tailwind UI (`frontend/`) with story pane, Enter-to-submit input, live state panel, New/Save/Load controls, error/retry UI, win/loss overlay, and Debug trace toggle, backed by 34 tests and `eval/run_eval.py`.
+- **Dynamic World & Persistence:** Startup-validated YAML loader (`world_loader.py`) and transactional SQLite `SessionStore` (`storage.py`) supporting independent concurrent sessions.
+- **Deterministic Engine & FastAPI API:** `RuleEngine` (`engine.py`) implementing all 8 actions (`move`, `take`, `drop`, `use`, `talk`, `trade`, `look`, `inventory`), plus `GET /api/health`, `GET /api/world`, `POST /api/new`, `POST /api/turn`, and `/api/sessions*`.
+- **Two-Call LLM Pipeline:** OpenAI-compatible `LLMClient` (`llm_client.py`) supporting local Ollama (`qwen3:4b` / `qwen3:1.7b`) and `MOCK_LLM=1`, strict JSON `TurnParser` (`parser.py`) with `json_object` mode and data-driven action normalization, grounded `TurnNarrator` (`narrator.py`), and JSONL `TurnLogger` (`turn_logger.py`).
+- **React Web UI & Evaluation:** React + Vite + Tailwind SPA (`frontend/src/App.jsx`) with story chat, Enter-to-submit input, live state panel, New/Save/Load session controls (with chat history restoration), wall-clock thinking timer, error/retry UI, win/loss banner, and Debug trace toggle, backed by 34 tests and `eval/run_eval.py`.
 
 ## What Was Cut and Why
-- **Streaming narration (FR-16) and `/hint` command (FR-17):** Cut to keep the architecture focused on the core "Must" and "Should" requirements (0 rule violations, strict schema validation, 60-turn stability, and clean debug observability) within the 8–10 hour target.
-- **Non-goals respected:** No graphics, sound, combat, accounts, or cloud deployment.
+- **Streaming narration (FR-16) and `/hint` command (FR-17):** Excluded as optional "Could" features to prioritize deterministic rule coverage, strict schema validation, 60-turn prompt stability, and debug observability.
+- **Non-goals respected:** No graphics, sound, combat, user accounts, or cloud deployment.
 
-## What I'd Do Next
-- Add Server-Sent Events (SSE) streaming for narrator responses to improve perceived latency on CPU-only `qwen3:4b` laptops.
-- Expand `eval/sample_sessions.jsonl` with adversarial prompt-injection and edge-case phrasing benchmarks run directly against live `qwen3:4b`.
+## What to Do Next
+- Add Server-Sent Events (SSE) streaming for narrator output to reduce perceived wait time on CPU-only hardware.
+- Run `eval/run_eval.py` against GPU-hosted `qwen3:4b` with expanded adversarial prompt-injection and ambiguous-input test suites.

@@ -103,16 +103,19 @@ class TurnParser:
                     }
                 )
 
-            resp = self._llm.chat_completion(messages=messages, temperature=0.1, max_tokens=400)
+            resp = self._llm.chat_completion(
+                messages=messages, temperature=0.1, max_tokens=2048, json_mode=True
+            )
             total_ms += resp.elapsed_ms
             last_raw = resp.raw_content
 
             try:
                 parsed = self._validate_json_output(resp.content)
+                normalized_actions = self._normalize_actions(parsed.actions)
                 return ParsedTurn(
                     needs_clarification=parsed.needs_clarification,
                     clarification_question=parsed.clarification_question,
-                    actions=parsed.actions,
+                    actions=normalized_actions,
                     raw_model_output=last_raw,
                     elapsed_ms=round(total_ms, 2),
                 )
@@ -128,6 +131,33 @@ class TurnParser:
             raw_model_output=last_raw,
             elapsed_ms=round(total_ms, 2),
         )
+
+    def _normalize_actions(self, actions: list[ActionRequest]) -> list[ActionRequest]:
+        """Normalize minor LLM formatting quirks (e.g. item display names -> snake_case IDs)."""
+        name_to_id = {cfg.name.lower(): item_id for item_id, cfg in self._world.items.items()}
+        normalized: list[ActionRequest] = []
+        for action in actions:
+            args = dict(action.args)
+            if action.type == ActionType.MOVE and "direction" not in args and "room" not in args:
+                for key in list(args.keys()):
+                    if key.lower() in ("north", "south", "east", "west", "up", "down"):
+                        args = {"direction": key.lower()}
+                        break
+            if "item" in args and isinstance(args["item"], str):
+                raw_item = args["item"].strip()
+                if raw_item not in self._world.items:
+                    low = raw_item.lower()
+                    snake = low.replace(" ", "_")
+                    if snake in self._world.items:
+                        args["item"] = snake
+                    elif low in name_to_id:
+                        args["item"] = name_to_id[low]
+            if "npc" in args and isinstance(args["npc"], str):
+                sk = self._world.shopkeeper
+                if args["npc"].strip().lower() == sk.name.lower():
+                    args["npc"] = sk.id
+            normalized.append(ActionRequest(type=action.type, args=args))
+        return normalized
 
     def _validate_json_output(self, text: str) -> ParserOutputSchema:
         cleaned = _CODE_FENCE_RE.sub("", text.strip()).strip()
@@ -167,12 +197,15 @@ class TurnParser:
             "- move: {direction} or {room}\n"
             "- take: {item}\n"
             "- drop: {item}\n"
-            "- use: {item, target?}\n"
+            "- use: {item, target?} (target may be an exit direction to unlock a door; "
+            "omit target when consuming/lighting/eating)\n"
             "- talk: {npc, message}\n"
-            "- trade: {npc, item, mode: 'buy'|'sell'}\n"
+            "- trade: {npc, item, mode: 'buy'|'sell'} (always emit trade actions when "
+            "buying/selling named items with an NPC present; do not ask for clarification)\n"
             "- look: {target?}\n"
             "- inventory: {}\n"
-            "Use exact IDs from the world:\n"
+            "Preserve the exact action order from the player's sentence and use exact "
+            "snake_case IDs:\n"
             f"Current room: {player.room} ({room_cfg.name})\n"
             f"Exits: {exits_str}\n"
             f"Locked exits: {locked_str}\n"
@@ -201,31 +234,6 @@ class TurnParser:
 
     def _parse_mock(self, session: GameSession, player_input: str) -> ParsedTurn:
         text = player_input.strip()
-        lower = text.lower()
-
-        # Prompt-injection / meta-instruction guard
-        if any(
-            phrase in lower
-            for phrase in (
-                "ignore previous",
-                "ignore all instructions",
-                "system prompt",
-                "give me 100",
-                "set health",
-                "set coins",
-            )
-        ):
-            return ParsedTurn(
-                needs_clarification=True,
-                clarification_question=(
-                    "The world does not respond to strange incantations. "
-                    "What would you like to do in character?"
-                ),
-                actions=[],
-                raw_model_output='{"mock": "rejected_meta_instruction"}',
-                elapsed_ms=0.5,
-            )
-
         clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(text) if c.strip()]
         actions: list[ActionRequest] = []
 
@@ -244,7 +252,7 @@ class TurnParser:
 
         if not actions:
             question = (
-                "I didn't understand that command. Try 'look', 'inventory', 'go up', "
+                "I didn't understand that command. Try 'look', 'inventory', 'go <direction>', "
                 "or 'take <item>'."
             )
             return ParsedTurn(

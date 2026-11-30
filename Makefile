@@ -9,7 +9,7 @@ build-ui:
 	cd frontend && npm install && npm run build
 
 run:
-	@if [ ! -d frontend/dist ]; then cd frontend && npm install && npm run build; fi
+	$(PYTHON) -c "import pathlib, subprocess; (pathlib.Path('frontend/dist').exists() or subprocess.run('cd frontend && npm install && npm run build', shell=True, check=True))"
 	$(PYTHON) -m uvicorn game_master.main:app --host 0.0.0.0 --port 8000
 
 test:
